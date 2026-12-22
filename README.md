@@ -73,11 +73,6 @@ Fullscreen Zen focus workspace for Knowt (`Learn`, `Test`, `Review`, `Flashcards
 
 1. Install a userscript manager: [Tampermonkey](https://www.tampermonkey.net/) or [Violentmonkey](https://violentmonkey.github.io/).
 2. Install any script from the **Greasy Fork** links in the table above (or open a `.user.js` file on GitHub and click **Raw**).
-
-> **Tip for Greasy Fork Syncing:** Once pushed to GitHub, open each script's **Admin → Script syncing** tab on Greasy Fork and paste the raw `.user.js` URL:
-> `https://raw.githubusercontent.com/<username>/<repo>/main/<script-name>.user.js`
-> Greasy Fork will automatically pull future updates whenever you bump `@version` and push.
-
 ---
 
 ## License
