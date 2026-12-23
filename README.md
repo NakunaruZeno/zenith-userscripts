@@ -18,7 +18,7 @@
 
 | Script | Version | Target Sites | Install | Source |
 | :--- | :---: | :--- | :---: | :---: |
-| **YouTube Zenith Player** | `v2.0` | `youtube.com` · `facebook.com` (Reels) | [Greasy Fork](https://greasyfork.org/en/scripts/593355) | [`youtube-zenith-player.user.js`](./youtube-zenith-player.user.js) |
+| **YouTube Zenith Player** | `v2.1` | `youtube.com` · `facebook.com` (Reels) | [Greasy Fork](https://greasyfork.org/en/scripts/593355) | [`youtube-zenith-player.user.js`](./youtube-zenith-player.user.js) |
 | **Comix.to Zenith Reader** | `v3.0` | `comix.li` · `comix.st` · `comix.ws` · `comix.to` | [Greasy Fork](https://greasyfork.org/en/scripts/594273) | [`comix-zenith-reader.user.js`](./comix-zenith-reader.user.js) |
 | **Knowt Zenith Learner** | `v2.0` | `knowt.com` | [Greasy Fork](https://greasyfork.org/en/scripts/599804-knowt-zenith-leaner) | [`knowt-zenith-learner.user.js`](./knowt-zenith-learner.user.js) |
 
@@ -30,7 +30,8 @@ Native YouTube control-bar integration (`ZEN` button inside `.ytp-right-controls
 - **Skip OP / ED (`[` / `]`):** Customizable duration (`85s` / `90s` / `105s` or `5–300s`) with Vietnamese Telex fallback.
 - **Smart Screenshot (`Shift + S`):** Clean PNG named `Title_01m11s.png` with Save + Copy to Clipboard modes.
 - **Playback Speed & Volume:** Speed memory (`1x–2x`), synced player volume (`,` / `.`), wheel volume on bottom bar / right edge / `Shift + Wheel`, and paused frame-step preservation.
-- **Shorts & Reels Autopilot:** Auto Scroll (auto-pauses on comments), Hide Bottom UI, anti-double-scroll lock, and Single-Clip Loop (`Alt + Shift + L` or hold button `0.45s`).
+- **Shorts & Reels Autopilot:** Auto Scroll (auto-pauses on comments, loop-safe recovery), Hide Bottom UI, anti-double-scroll lock, and Single-Clip Loop (`Alt + Shift + L` or hold button `0.45s`).
+- **Live Chat Auto Heart (`Alt + H`):** Native Quick-tab toggle on live streams and popout `/live_chat` with custom interval (`100–5000ms` + jitter), live counter, pulsing rose dot, and auto-stop on navigation.
 
 ### Comix.to Zenith Reader
 Built directly into Comix's floating toolbar (`.rpage-floatctl__col`) using monochrome SVG icons matching the native UI.

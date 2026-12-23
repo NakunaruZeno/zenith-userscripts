@@ -1,9 +1,9 @@
 // ==UserScript==
 // @name         YouTube Zenith Player
 // @namespace    http://tampermonkey.net/
-// @version      2.0
+// @version      2.1
 // @license      MIT
-// @description  Advanced YouTube player suite (Skip OP/ED, Smart Screenshot + Copy to Clipboard, Speed Memory, Wheel Volume, OSD) + Smart Auto Scroll (pause on comments, Loop single clip) & Hide Bottom UI for YouTube Shorts & Facebook Reels. Native YouTube player UI.
+// @description  Advanced YouTube player suite (Skip OP/ED, Smart Screenshot + Copy to Clipboard, Speed Memory, Wheel Volume, OSD, Live Chat Auto Heart) + Smart Auto Scroll (pause on comments, Loop single clip) & Hide Bottom UI for YouTube Shorts & Facebook Reels. Native YouTube player UI.
 // @author       NakunaruZeno
 // @match        *://*.youtube.com/*
 // @match        *://*.facebook.com/*
@@ -13,6 +13,9 @@
 
 (function () {
     'use strict';
+
+    // Run only in the top window (parent reads iframe#chatframe directly)
+    if (window.self !== window.top) return;
 
     // ==================== DEFAULT CONFIGURATION ====================
     const SHORT_SKIP_TIME = 5;        // Seek step with Arrow keys (seconds)
@@ -36,7 +39,8 @@
         screenshotMode: 'both',       // 'both' | 'copy' | 'download'
         showOSD: true,                // Show subtle OSD pill on seek / volume / speed changes
         rememberSpeed: true,          // Remember playback speed across videos
-        playbackRate: 1               // Saved playback rate (0.25 - 4)
+        playbackRate: 1,              // Saved playback rate (0.25 - 4)
+        autoHeartDelayMs: 250         // Live chat Auto Heart base delay (100 - 5000 ms)
     };
 
     function clamp(val, min, max, fallback) {
@@ -60,6 +64,7 @@
             merged.opEdSkipSec = Math.round(clamp(merged.opEdSkipSec, 5, 300, defaultConfig.opEdSkipSec));
             merged.manualLockSec = round1(clamp(merged.manualLockSec, 0.5, 10, defaultConfig.manualLockSec));
             merged.playbackRate = round2(clamp(merged.playbackRate, 0.25, 4, defaultConfig.playbackRate));
+            merged.autoHeartDelayMs = Math.round(clamp(merged.autoHeartDelayMs, 100, 5000, defaultConfig.autoHeartDelayMs));
             if (!['both', 'copy', 'download'].includes(merged.screenshotMode)) {
                 merged.screenshotMode = defaultConfig.screenshotMode;
             }
@@ -93,6 +98,11 @@
     let activeTriggerEl = null;
     let activePlayerEl = null;
     let loopCurrentShort = false;     // Loop current Short/Reel (auto-resets on clip change)
+    let isAutoHeartRunning = false;   // Runtime-only toggle (never auto-starts on load)
+    let autoHeartCount = 0;
+    let autoHeartMisses = 0;
+    let autoHeartTimer = null;
+    let autoHeartClickTimer = null;
     let isApplyingRate = false;
     let lastScrollTime = 0;
     let lastManualActionTime = 0;
@@ -100,6 +110,7 @@
     let lastUrl = location.href;
     let lastAppliedSpeedKey = '';
     const videoProgressMap = new WeakMap();
+    const videoSeekTimeMap = new WeakMap();
 
     // ==================== PURE DOM SVG ICONS (TRUSTEDHTML SAFE) ====================
     const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -188,6 +199,9 @@
         plus: [
             ['line', { x1: 12, x2: 12, y1: 5, y2: 19 }],
             ['line', { x1: 5, x2: 19, y1: 12, y2: 12 }]
+        ],
+        heart: [
+            ['path', { d: 'M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z' }]
         ]
     };
 
@@ -305,7 +319,7 @@
         if (rect.width < 100 || rect.height < 100) return false;
         const videoCenterY = rect.top + rect.height / 2;
         const viewportCenterY = window.innerHeight / 2;
-        return Math.abs(videoCenterY - viewportCenterY) < window.innerHeight * 0.25;
+        return Math.abs(videoCenterY - viewportCenterY) < window.innerHeight * 0.35;
     }
 
     function getActiveVideo(preferredPlayer = null) {
@@ -633,6 +647,8 @@
             html.zeno-hide-bottom yt-reel-channel-bar-view-model,
             html.zeno-hide-bottom yt-shorts-video-title-view-model,
             html.zeno-hide-bottom yt-shorts-suggested-action-view-model,
+            html.zeno-hide-bottom ytd-suggested-action-renderer,
+            html.zeno-hide-bottom .suggested-action,
             html.zeno-hide-bottom reel-multi-format-link-view-model,
             html.zeno-hide-bottom ytd-reel-video-renderer .ytp-gradient-bottom,
             html.zeno-hide-bottom ytd-reel-player-overlay-renderer #scrim,
@@ -710,9 +726,27 @@
                 background: #c084fc;
                 box-shadow: 0 0 0 1.5px rgba(15, 15, 15, 0.85), 0 0 7px rgba(192, 132, 252, 0.85);
             }
+            .zeno-ytp-btn.zeno-paused-comments .zeno-ytp-dot {
+                background: #facc15;
+                box-shadow: 0 0 0 1.5px rgba(15, 15, 15, 0.85), 0 0 6px rgba(250, 204, 21, 0.7);
+            }
             .zeno-ytp-btn.zeno-dot-muted .zeno-ytp-dot {
                 background: rgba(255, 255, 255, 0.45);
                 box-shadow: 0 0 0 1.5px rgba(15, 15, 15, 0.85);
+            }
+            @keyframes zenoHeartPulse {
+                0%, 100% {
+                    transform: scale(1);
+                    box-shadow: 0 0 0 1.5px rgba(15, 15, 15, 0.85), 0 0 6px rgba(244, 63, 94, 0.85);
+                }
+                50% {
+                    transform: scale(1.22);
+                    box-shadow: 0 0 0 1.5px rgba(15, 15, 15, 0.85), 0 0 10px rgba(251, 113, 133, 1);
+                }
+            }
+            .zeno-ytp-btn.zeno-heart-active .zeno-ytp-dot {
+                background: #fb7185;
+                animation: zenoHeartPulse 1.1s ease-in-out infinite;
             }
             .zeno-ytp-badge {
                 position: absolute;
@@ -816,6 +850,10 @@
                 background: #c084fc;
                 box-shadow: 0 0 0 2px rgba(15, 15, 15, 0.75), 0 0 8px rgba(192, 132, 252, 0.85);
             }
+            .zeno-shorts-circle-btn.zeno-paused-comments .zeno-shorts-dot {
+                background: #facc15;
+                box-shadow: 0 0 0 2px rgba(15, 15, 15, 0.75), 0 0 7px rgba(250, 204, 21, 0.75);
+            }
             .zeno-shorts-circle-btn.zeno-dot-muted .zeno-shorts-dot {
                 background: rgba(255, 255, 255, 0.35);
             }
@@ -873,6 +911,10 @@
             #zeno-fallback-trigger.zeno-looping .zeno-fb-dot {
                 background: #c084fc;
                 box-shadow: 0 0 8px rgba(192, 132, 252, 0.85);
+            }
+            #zeno-fallback-trigger.zeno-paused-comments .zeno-fb-dot {
+                background: #facc15;
+                box-shadow: 0 0 7px rgba(250, 204, 21, 0.75);
             }
             #zeno-fallback-trigger.zeno-dot-muted .zeno-fb-dot {
                 background: rgba(255, 255, 255, 0.35);
@@ -1045,6 +1087,35 @@
                 background: rgba(192, 132, 252, 0.24);
                 color: #e9d5ff;
                 box-shadow: inset 0 0 0 1px rgba(192, 132, 252, 0.55);
+            }
+            .zeno-quick-btn.active-heart {
+                background: rgba(244, 63, 94, 0.22);
+                color: #fecdd3;
+                box-shadow: inset 0 0 0 1px rgba(251, 113, 133, 0.55);
+            }
+            .zeno-heart-section {
+                padding: 10px 12px 10px;
+                border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+            }
+            .zeno-heart-head {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 8px;
+                margin-bottom: 8px;
+            }
+            .zeno-heart-status {
+                font-size: 11px;
+                font-weight: 500;
+                color: #a8a8a8;
+                white-space: nowrap;
+            }
+            .zeno-heart-status.running {
+                color: #fda4af;
+            }
+            .zeno-heart-toggle-btn {
+                width: 100%;
+                margin-bottom: 8px;
             }
 
             /* Native YouTube Menu Toggle Row (.ytp-menuitem style) */
@@ -1506,7 +1577,14 @@
         const isShortMode = mode === 'yt-shorts' || mode === 'fb-reels';
         if (isShortMode) {
             if (loopCurrentShort) return 'Zenith Player (Looping clip • Hold to stop)';
+            if (config.autoScroll && isReadingComments()) return 'Zenith Player (Paused: comments open • Hold to loop)';
             return `Zenith Player (Auto Scroll: ${config.autoScroll ? 'ON' : 'OFF'} • Hold to loop)`;
+        }
+        if (isAutoHeartRunning) {
+            return `Zenith Player (Auto Heart ON: ${autoHeartCount} • Alt+H)`;
+        }
+        if (hasLiveChatReactionContext()) {
+            return `Zenith Player (OP ${config.opEdSkipSec}s • Live Heart: Alt+H)`;
         }
         return `Zenith Player (OP ${config.opEdSkipSec}s • ${config.playbackRate}x)`;
     }
@@ -1617,6 +1695,32 @@
         return isElementVisible(btn);
     }
 
+    function findVisibleShortsActionRail(activeReel) {
+        const railSelectors = [
+            '#actions',
+            'reel-action-bar-view-model',
+            '.action-container',
+            'ytd-reel-player-header-supported-actions-renderer',
+            '#button-bar'
+        ];
+        const roots = [activeReel, document.querySelector('ytd-shorts'), document].filter(Boolean);
+        for (const root of roots) {
+            for (const sel of railSelectors) {
+                const candidates = root.querySelectorAll(sel);
+                for (const el of candidates) {
+                    if (!isElementVisible(el)) continue;
+                    // Avoid matching the horizontal top player controls or comments header
+                    if (el.closest('ytd-engagement-panel-section-list-renderer')) continue;
+                    const r = el.getBoundingClientRect();
+                    if (r.height > r.width && r.height > 120) {
+                        return el;
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
     function ensureYouTubeShortsActionButton() {
         if (getShortPlatform() !== 'yt') return false;
         if (hasVisibleYouTubeShortsControlButton()) return true;
@@ -1624,9 +1728,7 @@
         const activeReel =
             document.querySelector('ytd-reel-video-renderer[is-active]') ||
             document.querySelector('ytd-reel-video-renderer');
-        if (!activeReel) return false;
-
-        const actionsRail = activeReel.querySelector('#actions');
+        const actionsRail = findVisibleShortsActionRail(activeReel);
         if (!actionsRail) return false;
 
         if (!actionsRail.querySelector('.zeno-shorts-action-item')) {
@@ -1652,7 +1754,7 @@
 
             bindLongPressLoop(btn, () => {
                 const isSame = isSettingsOpen && activeTriggerEl === btn;
-                setSettingsOpen(!isSame, isSame ? null : btn, activeReel);
+                setSettingsOpen(!isSame, isSame ? null : btn, activeReel || actionsRail);
             });
 
             const label = document.createElement('span');
@@ -1791,6 +1893,226 @@
         syncSettingsPanelUI();
     }
 
+    function updateAutoHeartDelay(val) {
+        config.autoHeartDelayMs = Math.round(clamp(val, 100, 5000, defaultConfig.autoHeartDelayMs));
+        saveConfig();
+        syncSettingsPanelUI();
+    }
+
+    // ==================== LIVE CHAT AUTO HEART ENGINE ====================
+    function getLiveChatDocument() {
+        const iframe = document.querySelector('iframe#chatframe');
+        if (iframe) {
+            try {
+                if (iframe.contentDocument && iframe.contentDocument.body) {
+                    return iframe.contentDocument;
+                }
+            } catch { }
+        }
+        return document;
+    }
+
+    function isReactionButtonUsable(btn) {
+        if (!btn || !btn.isConnected) return false;
+        if (btn.disabled || btn.getAttribute('aria-disabled') === 'true') return false;
+        const r = btn.getBoundingClientRect();
+        return r.width > 4 && r.height > 4;
+    }
+
+    function isHeartLikeElement(el) {
+        if (!el) return false;
+        const label = `${el.getAttribute('aria-label') || ''} ${el.getAttribute('title') || ''}`.toLowerCase();
+        if (label.includes('heart') || label.includes('❤') || label.includes('♥') || label.includes('love') || label.includes('thả tim') || /\btim\b/.test(label)) {
+            return true;
+        }
+        const img = el.tagName === 'IMG' ? el : el.querySelector && el.querySelector('img');
+        if (img) {
+            const alt = `${img.getAttribute('alt') || ''}`.toLowerCase();
+            const src = `${img.getAttribute('src') || ''}`;
+            if (alt.includes('❤') || alt.includes('♥') || alt.includes('heart') || alt.includes('send ❤') || src.includes('2764')) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    function getLiveChatHeartButton() {
+        const chatDoc = getLiveChatDocument();
+
+        // 1. Direct reaction button view-model (prefer heart when multiple reaction buttons exist)
+        const directButtons = Array.from(
+            chatDoc.querySelectorAll('yt-reaction-control-panel-button-view-model button')
+        ).filter(isReactionButtonUsable);
+        const directHeart = directButtons.find(isHeartLikeElement);
+        if (directHeart) return { btn: directHeart, doc: chatDoc };
+        if (directButtons.length > 0) return { btn: directButtons[0], doc: chatDoc };
+
+        // 2. Heart image match inside reaction panel
+        const imgs = chatDoc.querySelectorAll(
+            'img[alt*="Send ❤"], img[alt*="❤"], img[alt*="heart" i], img[src*="2764"]'
+        );
+        for (const img of imgs) {
+            const btn = img.closest('button, [role="button"]');
+            if (isReactionButtonUsable(btn)) {
+                return { btn, doc: chatDoc };
+            }
+        }
+
+        // 3. Modern overlay & legacy reaction panel fallback
+        const fallbackButtons = Array.from(
+            chatDoc.querySelectorAll(
+                'yt-reaction-control-panel-overlay-view-model button, #reaction-control-panel-overlay button, yt-reaction-control-panel-view-model button, #reaction-control-panel button'
+            )
+        ).filter(isReactionButtonUsable);
+        const fallbackHeart = fallbackButtons.find(isHeartLikeElement);
+        if (fallbackHeart) return { btn: fallbackHeart, doc: chatDoc };
+        if (fallbackButtons.length > 0) return { btn: fallbackButtons[0], doc: chatDoc };
+
+        return null;
+    }
+
+    function hasLiveChatReactionContext() {
+        if (!isYouTube()) return false;
+        const path = window.location.pathname;
+        if (path.startsWith('/live_chat')) return true;
+        if (path.startsWith('/live')) return true;
+        if (document.querySelector('iframe#chatframe, ytd-live-chat-frame')) return true;
+        return Boolean(getLiveChatHeartButton());
+    }
+
+    function updateAutoHeartStatusUI() {
+        const statusEl = document.getElementById('zeno-heart-status');
+        const toggleBtn = document.getElementById('zeno-btn-auto-heart');
+        const toggleText = document.getElementById('zeno-heart-btn-text');
+
+        if (statusEl) {
+            statusEl.classList.toggle('running', isAutoHeartRunning);
+            if (isAutoHeartRunning) {
+                statusEl.textContent = `Running • ${autoHeartCount}`;
+            } else if (autoHeartCount > 0) {
+                statusEl.textContent = `Stopped • ${autoHeartCount}`;
+            } else {
+                statusEl.textContent = getLiveChatHeartButton() ? 'Ready' : 'No panel';
+            }
+        }
+        if (toggleBtn) {
+            toggleBtn.classList.toggle('active-heart', isAutoHeartRunning);
+        }
+        if (toggleText) {
+            toggleText.textContent = isAutoHeartRunning ? 'Stop Auto Heart (Alt+H)' : 'Start Auto Heart (Alt+H)';
+        }
+    }
+
+    function dispatchHeartClick(btn, chatDoc) {
+        const view = chatDoc.defaultView || window;
+        const rect = btn.getBoundingClientRect();
+        const clientX = rect.left + rect.width / 2;
+        const clientY = rect.top + rect.height / 2;
+
+        const baseOpts = {
+            bubbles: true,
+            cancelable: true,
+            composed: true,
+            view,
+            clientX,
+            clientY
+        };
+        const pointerOpts = Object.assign({}, baseOpts, {
+            pointerId: 1,
+            pointerType: 'mouse',
+            isPrimary: true
+        });
+        const PointerCtor = typeof view.PointerEvent === 'function' ? view.PointerEvent : null;
+        const MouseCtor = typeof view.MouseEvent === 'function' ? view.MouseEvent : MouseEvent;
+
+        if (PointerCtor) {
+            btn.dispatchEvent(new PointerCtor('pointerdown', Object.assign({}, pointerOpts, { button: 0, buttons: 1 })));
+        }
+        btn.dispatchEvent(new MouseCtor('mousedown', Object.assign({}, baseOpts, { button: 0, buttons: 1 })));
+
+        clearTimeout(autoHeartClickTimer);
+        autoHeartClickTimer = setTimeout(() => {
+            autoHeartClickTimer = null;
+            if (!isAutoHeartRunning || !btn.isConnected) return;
+            if (PointerCtor) {
+                btn.dispatchEvent(new PointerCtor('pointerup', Object.assign({}, pointerOpts, { button: 0, buttons: 0 })));
+            }
+            btn.dispatchEvent(new MouseCtor('mouseup', Object.assign({}, baseOpts, { button: 0, buttons: 0 })));
+            btn.dispatchEvent(new MouseCtor('click', Object.assign({}, baseOpts, { button: 0, buttons: 0 })));
+            autoHeartCount += 1;
+            if (isSettingsOpen) updateAutoHeartStatusUI();
+        }, 30);
+    }
+
+    function scheduleNextHeartTick() {
+        clearTimeout(autoHeartTimer);
+        autoHeartTimer = null;
+        if (!isAutoHeartRunning) return;
+
+        const jitter = Math.floor(Math.random() * 200);
+        const delay = config.autoHeartDelayMs + jitter;
+
+        autoHeartTimer = setTimeout(() => {
+            autoHeartTimer = null;
+            if (!isAutoHeartRunning) return;
+
+            const found = getLiveChatHeartButton();
+            if (!found) {
+                autoHeartMisses += 1;
+                if (autoHeartMisses >= 20) {
+                    stopAutoHeart(true);
+                    showToast('Auto Heart stopped: reaction button not found', 'heart', '#f87171');
+                    return;
+                }
+            } else {
+                autoHeartMisses = 0;
+                try {
+                    dispatchHeartClick(found.btn, found.doc);
+                } catch { }
+            }
+            scheduleNextHeartTick();
+        }, delay);
+    }
+
+    function startAutoHeart() {
+        if (isAutoHeartRunning) return;
+        const found = getLiveChatHeartButton();
+        if (!found) {
+            showToast('Live chat heart button not found', 'heart', '#f87171');
+            updateAutoHeartStatusUI();
+            return;
+        }
+        isAutoHeartRunning = true;
+        autoHeartMisses = 0;
+        syncSettingsPanelUI();
+        applyUIState();
+        showToast('Auto Heart: ON (Alt+H)', 'heart', '#fb7185');
+        scheduleNextHeartTick();
+    }
+
+    function stopAutoHeart(silent = false) {
+        const wasRunning = isAutoHeartRunning;
+        isAutoHeartRunning = false;
+        autoHeartMisses = 0;
+        clearTimeout(autoHeartTimer);
+        autoHeartTimer = null;
+        clearTimeout(autoHeartClickTimer);
+        autoHeartClickTimer = null;
+        syncSettingsPanelUI();
+        applyUIState();
+        if (wasRunning && !silent) {
+            showToast(`Auto Heart: OFF (${autoHeartCount} sent)`, 'heart', '#d4d4d8');
+        }
+    }
+
+    function toggleAutoHeart() {
+        if (isAutoHeartRunning) {
+            stopAutoHeart(false);
+        } else {
+            startAutoHeart();
+        }
+    }
+
     function toggleBooleanConfig(key, label, iconName) {
         config[key] = !config[key];
         saveConfig();
@@ -1807,8 +2129,9 @@
         if (!getShortPlatform()) return;
         loopCurrentShort = !loopCurrentShort;
         const video = getActiveVideo();
-        if (video) {
-            video.loop = loopCurrentShort;
+        if (video && !video.loop) {
+            // Always keep native loop enabled on Shorts/Reels so YouTube's player UI never stalls at 100%
+            video.loop = true;
         }
         syncSettingsPanelUI();
         applyUIState();
@@ -1855,6 +2178,14 @@
         const shortToggleSec = document.getElementById('zeno-short-toggles');
         if (shortToggleSec) {
             shortToggleSec.style.display = isShortMode ? 'block' : 'none';
+        }
+
+        // Live Chat Auto Heart section visible on watch/live pages when chat context exists or running
+        const heartSec = document.getElementById('zeno-heart-section');
+        if (heartSec) {
+            const showHeart = !isShortMode && (isAutoHeartRunning || hasLiveChatReactionContext());
+            heartSec.style.display = showHeart ? 'block' : 'none';
+            if (showHeart) updateAutoHeartStatusUI();
         }
 
         // Speed chips
@@ -1916,9 +2247,11 @@
         const opInput = document.getElementById('zeno-input-oped');
         const lockInput = document.getElementById('zeno-input-lock');
         const optLockInput = document.getElementById('zeno-input-lock-opt');
+        const heartInput = document.getElementById('zeno-input-heart-delay');
         if (opInput && document.activeElement !== opInput) opInput.value = String(config.opEdSkipSec);
         if (lockInput && document.activeElement !== lockInput) lockInput.value = String(config.manualLockSec);
         if (optLockInput && document.activeElement !== optLockInput) optLockInput.value = String(config.manualLockSec);
+        if (heartInput && document.activeElement !== heartInput) heartInput.value = String(config.autoHeartDelayMs);
 
         document.querySelectorAll('#zeno-settings-panel .zeno-chip[data-type="oped"]').forEach((chip) => {
             chip.classList.toggle('selected', Number(chip.dataset.val) === config.opEdSkipSec);
@@ -1926,13 +2259,20 @@
         document.querySelectorAll('#zeno-settings-panel .zeno-chip[data-type="lock"]').forEach((chip) => {
             chip.classList.toggle('selected', Number(chip.dataset.val) === config.manualLockSec);
         });
+        document.querySelectorAll('#zeno-settings-panel .zeno-chip[data-type="heartdelay"]').forEach((chip) => {
+            chip.classList.toggle('selected', Number(chip.dataset.val) === config.autoHeartDelayMs);
+        });
 
         // Footer
         const footer = document.getElementById('zeno-panel-footer');
         if (footer) {
-            footer.textContent = isShortMode
-                ? 'Alt+Shift+S Scroll  •  H Hide UI  •  L Loop clip'
-                : '[ / ] Skip OP  •  Shift+S Shot  •  , / . Vol';
+            if (isShortMode) {
+                footer.textContent = 'Alt+Shift+S Scroll  •  H Hide UI  •  L Loop clip';
+            } else if (hasLiveChatReactionContext() || isAutoHeartRunning) {
+                footer.textContent = '[ / ] OP  •  Shift+S Shot  •  Alt+H Heart';
+            } else {
+                footer.textContent = '[ / ] Skip OP  •  Shift+S Shot  •  , / . Vol';
+            }
         }
     }
 
@@ -2127,6 +2467,8 @@
         resetBtn.addEventListener('mouseenter', () => showFloatingTooltip(resetBtn, 'Reset to defaults'));
         resetBtn.addEventListener('mouseleave', hideFloatingTooltip);
         resetBtn.addEventListener('click', () => {
+            stopAutoHeart(true);
+            autoHeartCount = 0;
             config = Object.assign({}, defaultConfig);
             saveConfig();
             setPlaybackRate(1, activePlayerEl, { persist: true, silent: true });
@@ -2217,6 +2559,54 @@
         shortActions.appendChild(btnLoop);
         shortActions.appendChild(shortShotBtn);
         paneQuick.appendChild(shortActions);
+
+        // Live Chat Auto Heart Section (Watch / Live only when chat context exists)
+        const heartSection = document.createElement('div');
+        heartSection.id = 'zeno-heart-section';
+        heartSection.className = 'zeno-heart-section';
+        heartSection.style.display = 'none';
+
+        const heartHead = document.createElement('div');
+        heartHead.className = 'zeno-heart-head';
+        const heartTitle = document.createElement('span');
+        heartTitle.className = 'zeno-setting-label';
+        heartTitle.textContent = 'Live Auto Heart';
+        const heartStatus = document.createElement('span');
+        heartStatus.id = 'zeno-heart-status';
+        heartStatus.className = 'zeno-heart-status';
+        heartStatus.textContent = 'Ready';
+        heartHead.appendChild(heartTitle);
+        heartHead.appendChild(heartStatus);
+
+        const heartToggleBtn = document.createElement('button');
+        heartToggleBtn.id = 'zeno-btn-auto-heart';
+        heartToggleBtn.type = 'button';
+        heartToggleBtn.className = 'zeno-quick-btn zeno-heart-toggle-btn';
+        heartToggleBtn.appendChild(createSvg('heart', 13, 2));
+        const heartBtnText = document.createElement('span');
+        heartBtnText.id = 'zeno-heart-btn-text';
+        heartBtnText.textContent = 'Start Auto Heart (Alt+H)';
+        heartToggleBtn.appendChild(heartBtnText);
+        heartToggleBtn.addEventListener('click', toggleAutoHeart);
+
+        heartSection.appendChild(heartHead);
+        heartSection.appendChild(heartToggleBtn);
+        heartSection.appendChild(
+            buildSettingBlock({
+                id: 'zeno-input-heart-delay',
+                label: 'Base Interval',
+                hint: '+0–200ms jitter',
+                unit: 'ms',
+                min: 100,
+                max: 5000,
+                step: 50,
+                presets: [150, 250, 500],
+                type: 'heartdelay',
+                getVal: () => config.autoHeartDelayMs,
+                onChange: updateAutoHeartDelay
+            })
+        );
+        paneQuick.appendChild(heartSection);
 
         // Shorts / Reels Toggles
         const shortToggles = document.createElement('div');
@@ -2516,11 +2906,14 @@
         }
 
         const muted = isShortMode && !loopCurrentShort && !config.autoScroll && !config.hideBottomUI;
+        const pausedByComments = isShortMode && !loopCurrentShort && config.autoScroll && isReadingComments();
 
         if (isYouTube()) {
             ensureYouTubePlayerButtons();
             document.querySelectorAll('.zeno-ytp-btn').forEach((btn) => {
                 btn.classList.toggle('zeno-looping', isShortMode && loopCurrentShort);
+                btn.classList.toggle('zeno-paused-comments', pausedByComments);
+                btn.classList.toggle('zeno-heart-active', !isShortMode && isAutoHeartRunning);
                 btn.classList.toggle('zeno-dot-muted', muted);
             });
         }
@@ -2528,6 +2921,7 @@
         const shortsAnchored = mode === 'yt-shorts' ? ensureYouTubeShortsActionButton() : false;
         document.querySelectorAll('.zeno-shorts-circle-btn').forEach((btn) => {
             btn.classList.toggle('zeno-looping', loopCurrentShort);
+            btn.classList.toggle('zeno-paused-comments', pausedByComments);
             btn.classList.toggle('zeno-dot-muted', muted);
         });
 
@@ -2535,6 +2929,7 @@
         const showFallback = mode === 'fb-reels' || (mode === 'yt-shorts' && !shortsAnchored);
         fallbackBtn.classList.toggle('visible', showFallback);
         fallbackBtn.classList.toggle('zeno-looping', loopCurrentShort);
+        fallbackBtn.classList.toggle('zeno-paused-comments', pausedByComments);
         fallbackBtn.classList.toggle('zeno-dot-muted', muted);
 
         if (isSettingsOpen) {
@@ -2603,6 +2998,15 @@
         if (!e.isTrusted) return;
 
         if (getShortPlatform()) {
+            const t = e.target;
+            // Scrolling inside comments / engagement panel / Zenith menu is NOT changing videos
+            if (
+                t &&
+                t.closest &&
+                t.closest('ytd-engagement-panel-section-list-renderer, #comments, [role="dialog"], #zeno-settings-panel')
+            ) {
+                return;
+            }
             if (Math.abs(e.deltaY) > 10) markManualNavigation();
             return;
         }
@@ -2733,6 +3137,15 @@
         // 2. YOUTUBE ZENITH PLAYER SHORTCUTS
         if (!isYouTube()) return;
 
+        // Live Chat Auto Heart: Alt + H (without Shift/Ctrl/Meta)
+        if (e.altKey && !e.shiftKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyH') {
+            e.preventDefault();
+            e.stopPropagation();
+            e.stopImmediatePropagation();
+            toggleAutoHeart();
+            return;
+        }
+
         // Screenshot: Shift + S (without Alt/Ctrl/Meta)
         if (e.code === 'KeyS' && e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey) {
             e.preventDefault();
@@ -2811,9 +3224,30 @@
     }, { capture: true });
 
     // ==================== AUTO-SCROLL ENGINE ====================
+    function scrollToNextShortFallback(prevReel) {
+        const currentReel =
+            prevReel ||
+            document.querySelector('ytd-reel-video-renderer[is-active]') ||
+            document.querySelector('ytd-reel-video-renderer');
+        if (currentReel && currentReel.nextElementSibling) {
+            currentReel.nextElementSibling.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            return true;
+        }
+
+        const shortsContainer = document.querySelector('#shorts-container') || document.querySelector('ytd-shorts');
+        if (shortsContainer) {
+            shortsContainer.scrollBy({ top: window.innerHeight, behavior: 'smooth' });
+            return true;
+        }
+        return false;
+    }
+
     function triggerNextYouTubeShort() {
         if (isAutoScrollBlocked()) return;
         lastScrollTime = Date.now();
+
+        const prevUrl = location.href;
+        const prevReel = document.querySelector('ytd-reel-video-renderer[is-active]');
 
         const nextBtnSelectors = [
             '#navigation-button-down button',
@@ -2824,23 +3258,26 @@
         ];
 
         for (const selector of nextBtnSelectors) {
-            const btn = document.querySelector(selector);
-            if (btn) {
-                btn.click();
-                return;
+            const candidates = document.querySelectorAll(selector);
+            for (const btn of candidates) {
+                const disabled = btn.disabled || btn.getAttribute('aria-disabled') === 'true';
+                if (!disabled && isElementVisible(btn)) {
+                    btn.click();
+                    // Verify navigation actually happened; otherwise fall back to scrolling
+                    setTimeout(() => {
+                        const stillSameUrl = location.href === prevUrl;
+                        const activeNow = document.querySelector('ytd-reel-video-renderer[is-active]');
+                        const stillSameReel = prevReel && activeNow === prevReel;
+                        if (getShortPlatform() === 'yt' && stillSameUrl && (stillSameReel || !activeNow)) {
+                            scrollToNextShortFallback(prevReel);
+                        }
+                    }, 500);
+                    return;
+                }
             }
         }
 
-        const activeReel = document.querySelector('ytd-reel-video-renderer[is-active]');
-        if (activeReel && activeReel.nextElementSibling) {
-            activeReel.nextElementSibling.scrollIntoView({ behavior: 'smooth', block: 'center' });
-            return;
-        }
-
-        const shortsContainer = document.querySelector('#shorts-container') || document.querySelector('ytd-shorts');
-        if (shortsContainer) {
-            shortsContainer.scrollBy({ top: window.innerHeight, behavior: 'smooth' });
-        }
+        scrollToNextShortFallback(prevReel);
     }
 
     function triggerNextFacebookReel(videoElement) {
@@ -2902,33 +3339,37 @@
             applyRememberedSpeedIfNeeded();
         });
 
-        // Monitor Shorts / Reels auto-scroll
+        // Track manual seek operations so scrubbing backwards doesn't trigger auto-scroll
+        video.addEventListener('seeking', () => {
+            videoSeekTimeMap.set(video, Date.now());
+        });
+
+        // Monitor Shorts / Reels auto-scroll without turning off native video.loop
+        // (turning off video.loop breaks YouTube Shorts UI at 100% when blocked by comments or cooldown)
         video.addEventListener('timeupdate', () => {
             const platform = getShortPlatform();
             if (!platform) return;
-            if (video.paused || !isVideoCenteredInViewport(video)) return;
+            if (!isVideoCenteredInViewport(video)) return;
 
             const dur = video.duration;
             const cur = video.currentTime;
             if (!dur || isNaN(dur) || dur < 1) return;
 
-            // Keep looping gently while single-clip loop is active or comments are open
-            if (loopCurrentShort || isReadingComments()) {
-                if (!video.loop) video.loop = true;
-                return;
-            }
+            // Keep native loop ON at all times on Shorts / Reels to prevent 100% stall / broken Play button overlay
+            if (!video.loop) video.loop = true;
 
-            if (!config.autoScroll) return;
-
-            if (video.loop) video.loop = false;
+            if (video.paused) return;
 
             const prevTime = videoProgressMap.get(video) || 0;
             videoProgressMap.set(video, cur);
 
+            if (!config.autoScroll || loopCurrentShort || isReadingComments()) return;
             if (isAutoScrollBlocked()) return;
 
-            const isAtEnd = (dur - cur <= 0.25) && cur > 0.5;
-            const isLoopedBack = (prevTime > dur * 0.85) && (cur < 0.5);
+            const lastSeek = videoSeekTimeMap.get(video) || 0;
+            const recentSeek = Date.now() - lastSeek < 1200;
+            const isAtEnd = (dur - cur <= 0.35) && cur > 0.5;
+            const isLoopedBack = !recentSeek && (prevTime > dur * 0.78) && (cur < 0.85);
 
             if (isAtEnd || isLoopedBack) {
                 videoProgressMap.set(video, 0);
@@ -2939,12 +3380,23 @@
 
         video.addEventListener('ended', () => {
             const platform = getShortPlatform();
-            if (!platform || !config.autoScroll) return;
-            if (isAutoScrollBlocked() || !isVideoCenteredInViewport(video)) return;
+            if (!platform || !isVideoCenteredInViewport(video)) return;
 
             videoProgressMap.set(video, 0);
-            if (platform === 'yt') triggerNextYouTubeShort();
-            else if (platform === 'fb') triggerNextFacebookReel(video);
+            if (!video.loop) video.loop = true;
+
+            if (config.autoScroll && !isAutoScrollBlocked()) {
+                if (platform === 'yt') triggerNextYouTubeShort();
+                else if (platform === 'fb') triggerNextFacebookReel(video);
+                return;
+            }
+
+            // Recover gracefully instead of freezing at 100% with desynced Play overlay
+            try {
+                video.currentTime = 0;
+                const p = video.play();
+                if (p && typeof p.catch === 'function') p.catch(() => { });
+            } catch { }
         });
     }
 
@@ -2958,6 +3410,10 @@
             lastUrlChangeTime = Date.now();
             loopCurrentShort = false;
             lastAppliedSpeedKey = '';
+            if (isAutoHeartRunning) {
+                stopAutoHeart(true);
+            }
+            autoHeartCount = 0;
             if (isSettingsOpen) setSettingsOpen(false);
             applyUIState();
             applyRememberedSpeedIfNeeded();
@@ -2998,7 +3454,25 @@
         handleUrlChangeIfNeeded();
         if (isYouTube()) {
             ensureYouTubePlayerButtons();
-            if (getShortPlatform() === 'yt') ensureYouTubeShortsActionButton();
+            if (getShortPlatform() === 'yt') {
+                ensureYouTubeShortsActionButton();
+                // Safety net: keep active Short from staying stuck at 100% / ended
+                const activeVideo = getActiveVideo();
+                if (activeVideo && isVideoCenteredInViewport(activeVideo)) {
+                    if (!activeVideo.loop) activeVideo.loop = true;
+                    if (activeVideo.ended) {
+                        if (config.autoScroll && !isAutoScrollBlocked()) {
+                            triggerNextYouTubeShort();
+                        } else {
+                            try {
+                                activeVideo.currentTime = 0;
+                                const p = activeVideo.play();
+                                if (p && typeof p.catch === 'function') p.catch(() => { });
+                            } catch { }
+                        }
+                    }
+                }
+            }
             applyRememberedSpeedIfNeeded();
         }
         if (getShortPlatform() === 'fb' && config.hideBottomUI) {
