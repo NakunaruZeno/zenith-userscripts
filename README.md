@@ -21,7 +21,7 @@
 | **YouTube Zenith Player** | `v2.1` | `youtube.com` · `facebook.com` (Reels) | [Greasy Fork](https://greasyfork.org/en/scripts/593355) | [`youtube-zenith-player.user.js`](./youtube-zenith-player.user.js) |
 | **Comix.to Zenith Reader** | `v3.0` | `comix.li` · `comix.st` · `comix.ws` · `comix.to` | [Greasy Fork](https://greasyfork.org/en/scripts/594273) | [`comix-zenith-reader.user.js`](./comix-zenith-reader.user.js) |
 | **Knowt Zenith Learner** | `v2.0` | `knowt.com` | [Greasy Fork](https://greasyfork.org/en/scripts/599804-knowt-zenith-leaner) | [`knowt-zenith-learner.user.js`](./knowt-zenith-learner.user.js) |
-| **UIT Zenith Workspace** | `v1.0` | `*.uit.edu.vn` (`courses` · `portal` · `student` · `daa` · `sso` · `dkhp` · `survey`) | [Raw Install](https://raw.githubusercontent.com/NakunaruZeno/zenith-userscripts/main/uit-zenith-workspace.user.js) | [`uit-zenith-workspace.user.js`](./uit-zenith-workspace.user.js) |
+| **UIT Zenith Workspace** | `v1.0` | `*.uit.edu.vn` (`courses` · `portal` · `student` · `daa` · `sso` · `dkhp` · `survey`) | [Greasy Fork](https://greasyfork.org/en/scripts/612777-uit-zenith-workspace) | [`uit-zenith-workspace.user.js`](./uit-zenith-workspace.user.js) |
 
 ---
 
