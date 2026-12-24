@@ -21,6 +21,7 @@
 | **YouTube Zenith Player** | `v2.1` | `youtube.com` · `facebook.com` (Reels) | [Greasy Fork](https://greasyfork.org/en/scripts/593355) | [`youtube-zenith-player.user.js`](./youtube-zenith-player.user.js) |
 | **Comix.to Zenith Reader** | `v3.0` | `comix.li` · `comix.st` · `comix.ws` · `comix.to` | [Greasy Fork](https://greasyfork.org/en/scripts/594273) | [`comix-zenith-reader.user.js`](./comix-zenith-reader.user.js) |
 | **Knowt Zenith Learner** | `v2.0` | `knowt.com` | [Greasy Fork](https://greasyfork.org/en/scripts/599804-knowt-zenith-leaner) | [`knowt-zenith-learner.user.js`](./knowt-zenith-learner.user.js) |
+| **UIT Zenith Workspace** | `v1.0` | `*.uit.edu.vn` (`courses` · `portal` · `student` · `daa` · `sso` · `dkhp` · `survey`) | [Raw Install](https://raw.githubusercontent.com/NakunaruZeno/zenith-userscripts/main/uit-zenith-workspace.user.js) | [`uit-zenith-workspace.user.js`](./uit-zenith-workspace.user.js) |
 
 ---
 
@@ -49,6 +50,16 @@ Fullscreen Zen focus workspace for Knowt (`Learn`, `Test`, `Review`, `Flashcards
 - **Quick Dictionary:** Instant Jisho API & Mazii lookup (`D`, `Shift + 1–4` for answer options, or highlight text).
 - **Study Accelerators:** Furigana Blur/Peek (`B`), Auto TTS with Japanese Web Speech fallback (`R`), Speed Drill Timer (`3s / 5s / 10s`), Auto-Star missed cards (`S`), and optional One-Hand Mouse Mode (`M`).
 
+### UIT Zenith Workspace
+Minimalist Obsidian & Washi workspace plus unified 6-in-1 automation suite for UIT students (`courses`, `portal`, `student`, `daa`, `sso`, `dkhp`, `survey`).
+
+- **3 LMS Theme Modes:** Switch between **Obsidian Dark** (`#09090b`), anti-glare warm Japanese **Washi Paper Light** (`#f3eee4`), or **Native Moodle** with full card, table, quiz, and scrollbar harmonization.
+- **Portal `Lịch tuần` Sync & Live Deadlines:** Parses the live `portal.uit.edu.vn` weekly schedule grid (exact dates, rooms, `HT2`/makeup/online badges) and pairs Today's classes with live Moodle AJAX deadlines + custom deadlines on the collapsible Dashboard Hero.
+- **Command Palette (`Ctrl + K`) & 5-Tab Drawer:** Instant course/action search plus a slide-over drawer for Weekly TKB, Pomodoro timer with audio chime, Notes & To-Do, GPA calculator, and Settings.
+- **Unified File Mode & Auto Login:** One-click toggle between **Open in New Tab** and **Force Download** for Moodle files, plus Web Crypto AES-GCM local GM credential storage with anti-loop error detection.
+- **Safe LimeSurvey & Smart ĐKHP Enroll:** Draggable Survey helper (`4–5` / `3–4` / `Max` presets + verified completion guard) and async-safe `dkhp.uit.edu.vn` auto-enroll with exact course-code boundary matching and randomized reload delay.
+- **Clean Quiz & H5P AI Bridge:** Subtle copy/solve trigger on Moodle Quiz & H5P iframes (`Left-Click` copies clean text; `Right-Click` / `Shift + Click` dispatches to a dedicated scoped Google AI `udm=50` or Gemini worker tab with auto-fill).
+
 ---
 
 ## Repository Layout
@@ -58,12 +69,15 @@ Fullscreen Zen focus workspace for Knowt (`Learn`, `Test`, `Review`, `Flashcards
 ├── youtube-zenith-player.user.js   # YouTube Watch, Shorts & FB Reels
 ├── comix-zenith-reader.user.js     # Comix manga/manhwa reader
 ├── knowt-zenith-learner.user.js    # Knowt Zen study suite
+├── uit-zenith-workspace.user.js    # UIT unified workspace & 6-in-1 suite
 ├── assets/
 │   └── banner-suite.svg            # Self-hosted hero banner
 ├── greasyfork/
 │   ├── youtube.html                # Greasy Fork Additional Info (HTML)
 │   ├── comix.html                  # Greasy Fork Additional Info (HTML)
-│   └── knowt.html                  # Greasy Fork Additional Info (HTML)
+│   ├── knowt.html                  # Greasy Fork Additional Info (HTML)
+│   ├── uit.html                    # Greasy Fork Additional Info (EN)
+│   └── uit.vi.html                 # Greasy Fork Additional Info (VI)
 ├── LICENSE                         # MIT License
 └── README.md
 ```
@@ -73,7 +87,8 @@ Fullscreen Zen focus workspace for Knowt (`Learn`, `Test`, `Review`, `Flashcards
 ## Installation
 
 1. Install a userscript manager: [Tampermonkey](https://www.tampermonkey.net/) or [Violentmonkey](https://violentmonkey.github.io/).
-2. Install any script from the **Greasy Fork** links in the table above (or open a `.user.js` file on GitHub and click **Raw**).
+2. Install any script from the **Greasy Fork** or **Raw Install** links in the table above (or open any `.user.js` file on GitHub and click **Raw**).
+
 ---
 
 ## License
