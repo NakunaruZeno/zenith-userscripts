@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 28" width="880" height="28" role="img" aria-label="Animated Pulse Divider">
+  <defs>
+    <linearGradient id="track" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0"/>
+      <stop offset="25%" stop-color="#1e293b" stop-opacity="0.9"/>
+      <stop offset="50%" stop-color="#334155" stop-opacity="1"/>
+      <stop offset="75%" stop-color="#1e293b" stop-opacity="0.9"/>
+      <stop offset="100%" stop-color="#34d399" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="pulseR" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0"/>
+      <stop offset="85%" stop-color="#38bdf8" stop-opacity="0.95"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="1"/>
+    </linearGradient>
+    <linearGradient id="pulseL" x1="100%" y1="0%" x2="0%" y2="0%">
+      <stop offset="0%" stop-color="#34d399" stop-opacity="0"/>
+      <stop offset="85%" stop-color="#34d399" stop-opacity="0.95"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="1"/>
+    </linearGradient>
+    <filter id="pGlow" x="-40%" y="-200%" width="180%" height="500%">
+      <feGaussianBlur stdDeviation="2.4" result="b"/>
+      <feMerge>
+        <feMergeNode in="b"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+
+  <line x1="20" y1="14" x2="860" y2="14" stroke="url(#track)" stroke-width="1.2"/>
+
+  <!-- Outward Right Cyan Packet -->
+  <rect x="440" y="12.5" width="76" height="3" rx="1.5" fill="url(#pulseR)" filter="url(#pGlow)">
+    <animate attributeName="x" values="440;790" dur="3.2s" repeatCount="indefinite"/>
+    <animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.15;0.75;1" dur="3.2s" repeatCount="indefinite"/>
+  </rect>
+
+  <!-- Outward Left Emerald Packet -->
+  <rect x="364" y="12.5" width="76" height="3" rx="1.5" fill="url(#pulseL)" filter="url(#pGlow)">
+    <animate attributeName="x" values="364;14" dur="3.2s" repeatCount="indefinite"/>
+    <animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.15;0.75;1" dur="3.2s" repeatCount="indefinite"/>
+  </rect>
+
+  <!-- Center Breathing Node -->
+  <polygon points="440,8 446,14 440,20 434,14" fill="#0b1020" stroke="#38bdf8" stroke-width="1.4" filter="url(#pGlow)">
+    <animate attributeName="opacity" values="0.65;1;0.65" dur="3.2s" repeatCount="indefinite"/>
+  </polygon>
+  <circle cx="440" cy="14" r="2" fill="#6ee7b7"/>
+</svg>

@@ -1,0 +1,251 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 250" width="880" height="250" role="img" aria-label="NakunaruZeno — Solving Everyday Friction">
+  <defs>
+    <clipPath id="cardClip">
+      <rect x="1" y="1" width="878" height="248" rx="17"/>
+    </clipPath>
+
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#06080f"/>
+      <stop offset="50%" stop-color="#0b1020"/>
+      <stop offset="100%" stop-color="#080d17"/>
+    </linearGradient>
+
+    <radialGradient id="orbCyan" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.34"/>
+      <stop offset="65%" stop-color="#0ea5e9" stop-opacity="0.10"/>
+      <stop offset="100%" stop-color="#0ea5e9" stop-opacity="0"/>
+    </radialGradient>
+
+    <radialGradient id="orbIndigo" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#818cf8" stop-opacity="0.30"/>
+      <stop offset="65%" stop-color="#6366f1" stop-opacity="0.09"/>
+      <stop offset="100%" stop-color="#6366f1" stop-opacity="0"/>
+    </radialGradient>
+
+    <radialGradient id="orbEmerald" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#34d399" stop-opacity="0.28"/>
+      <stop offset="65%" stop-color="#10b981" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#10b981" stop-opacity="0"/>
+    </radialGradient>
+
+    <linearGradient id="shimmerText" x1="-100%" y1="0%" x2="200%" y2="0%">
+      <stop offset="0%" stop-color="#e2e8f0"/>
+      <stop offset="38%" stop-color="#f8fafc"/>
+      <stop offset="47%" stop-color="#7dd3fc"/>
+      <stop offset="50%" stop-color="#ffffff"/>
+      <stop offset="53%" stop-color="#6ee7b7"/>
+      <stop offset="62%" stop-color="#f8fafc"/>
+      <stop offset="100%" stop-color="#e2e8f0"/>
+      <animate attributeName="x1" values="-120%;120%" dur="5.5s" repeatCount="indefinite"/>
+      <animate attributeName="x2" values="0%;240%" dur="5.5s" repeatCount="indefinite"/>
+    </linearGradient>
+
+    <linearGradient id="coreGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="50%" stop-color="#818cf8"/>
+      <stop offset="100%" stop-color="#34d399"/>
+    </linearGradient>
+
+    <linearGradient id="sweepGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#38bdf8" stop-opacity="0"/>
+    </linearGradient>
+
+    <radialGradient id="gridFade" cx="55%" cy="50%" r="58%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="1"/>
+      <stop offset="75%" stop-color="#ffffff" stop-opacity="0.35"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+
+    <mask id="gridMask">
+      <rect width="880" height="250" fill="url(#gridFade)"/>
+    </mask>
+
+    <pattern id="dotGrid" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="1.5" cy="1.5" r="0.9" fill="#94a3b8" fill-opacity="0.24"/>
+    </pattern>
+
+    <filter id="softGlow" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="3.5" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+
+    <filter id="orbBlur" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="24"/>
+    </filter>
+  </defs>
+
+  <style>
+    .beam-cyan {
+      stroke-dasharray: 145 855;
+      animation: traceCyan 6.5s linear infinite;
+    }
+    .beam-emerald {
+      stroke-dasharray: 115 885;
+      animation: traceEmerald 6.5s linear infinite;
+    }
+    @keyframes traceCyan {
+      from { stroke-dashoffset: 1000; }
+      to { stroke-dashoffset: 0; }
+    }
+    @keyframes traceEmerald {
+      from { stroke-dashoffset: 500; }
+      to { stroke-dashoffset: -500; }
+    }
+    .float-a { animation: floatA 6.5s ease-in-out infinite; }
+    .float-b { animation: floatB 8.2s ease-in-out infinite; }
+    .float-c { animation: floatC 7.4s ease-in-out infinite; }
+    @keyframes floatA {
+      0%, 100% { transform: translateY(0px); opacity: 0.2; }
+      50% { transform: translateY(-18px); opacity: 0.85; }
+    }
+    @keyframes floatB {
+      0%, 100% { transform: translateY(4px); opacity: 0.15; }
+      50% { transform: translateY(-22px); opacity: 0.75; }
+    }
+    @keyframes floatC {
+      0%, 100% { transform: translateY(0px); opacity: 0.25; }
+      50% { transform: translateY(-14px); opacity: 0.9; }
+    }
+    .twinkle { animation: twinkle 4.2s ease-in-out infinite; }
+    .twinkle-delay { animation: twinkle 4.2s ease-in-out 2.1s infinite; }
+    @keyframes twinkle {
+      0%, 100% { opacity: 0.14; }
+      50% { opacity: 0.62; }
+    }
+  </style>
+
+  <!-- Clipped Card Surface -->
+  <g clip-path="url(#cardClip)">
+    <rect width="880" height="250" fill="url(#bgGrad)"/>
+
+    <!-- Drifting Aurora Mesh Orbs -->
+    <g filter="url(#orbBlur)">
+      <circle cx="150" cy="48" r="155" fill="url(#orbCyan)">
+        <animate attributeName="cx" values="130;260;180;130" dur="16s" repeatCount="indefinite"/>
+        <animate attributeName="cy" values="42;95;28;42" dur="16s" repeatCount="indefinite"/>
+      </circle>
+      <circle cx="725" cy="110" r="165" fill="url(#orbIndigo)">
+        <animate attributeName="cx" values="735;640;760;735" dur="20s" repeatCount="indefinite"/>
+        <animate attributeName="cy" values="105;170;80;105" dur="20s" repeatCount="indefinite"/>
+      </circle>
+      <circle cx="470" cy="235" r="145" fill="url(#orbEmerald)">
+        <animate attributeName="cx" values="470;580;370;470" dur="18s" repeatCount="indefinite"/>
+        <animate attributeName="cy" values="235;195;242;235" dur="18s" repeatCount="indefinite"/>
+      </circle>
+    </g>
+
+    <!-- Subtle Masked Dot Matrix -->
+    <rect width="880" height="250" fill="url(#dotGrid)" mask="url(#gridMask)"/>
+
+    <!-- Fine Architectural Hairlines -->
+    <line x1="0" y1="189" x2="880" y2="189" stroke="#94a3b8" stroke-opacity="0.06" stroke-width="1"/>
+    <line x1="608" y1="0" x2="608" y2="250" stroke="#94a3b8" stroke-opacity="0.06" stroke-width="1"/>
+
+    <!-- Twinkling Coordinate Crosshairs -->
+    <g stroke="#7dd3fc" stroke-width="1" stroke-linecap="round">
+      <g class="twinkle">
+        <line x1="603" y1="189" x2="613" y2="189"/>
+        <line x1="608" y1="184" x2="608" y2="194"/>
+      </g>
+      <g class="twinkle-delay">
+        <line x1="560" y1="42" x2="568" y2="42"/>
+        <line x1="564" y1="38" x2="564" y2="46"/>
+      </g>
+      <g class="twinkle">
+        <line x1="836" y1="36" x2="844" y2="36"/>
+        <line x1="840" y1="32" x2="840" y2="40"/>
+      </g>
+    </g>
+
+    <!-- Floating Stardust Motes -->
+    <g>
+      <circle class="float-a" cx="342" cy="64" r="1.4" fill="#7dd3fc"/>
+      <circle class="float-b" cx="468" cy="48" r="1.2" fill="#a5b4fc"/>
+      <circle class="float-c" cx="534" cy="182" r="1.5" fill="#6ee7b7"/>
+      <circle class="float-a" cx="634" cy="194" r="1.2" fill="#38bdf8"/>
+      <circle class="float-b" cx="826" cy="176" r="1.5" fill="#6ee7b7"/>
+      <circle class="float-c" cx="412" cy="196" r="1.1" fill="#f8fafc"/>
+      <circle class="float-a" cx="656" cy="54" r="1.3" fill="#c4b5fd"/>
+    </g>
+
+    <!-- Kinetic Orbital Emblem (Right Focal Point) -->
+    <g transform="translate(744, 124)">
+      <!-- Subtle Radar Sweep -->
+      <g>
+        <path d="M 0 0 L 0 -84 A 84 84 0 0 1 84 0 Z" fill="url(#sweepGrad)"/>
+        <animateTransform attributeName="transform" type="rotate" from="0" to="360" dur="9s" repeatCount="indefinite"/>
+      </g>
+
+      <!-- Outer Orbit + Cyan Node -->
+      <g>
+        <circle cx="0" cy="0" r="84" fill="none" stroke="#38bdf8" stroke-opacity="0.16" stroke-width="1" stroke-dasharray="3 7"/>
+        <circle cx="84" cy="0" r="3" fill="#38bdf8" filter="url(#softGlow)"/>
+        <circle cx="-84" cy="0" r="1.8" fill="#818cf8" opacity="0.8"/>
+        <animateTransform attributeName="transform" type="rotate" from="0" to="360" dur="36s" repeatCount="indefinite"/>
+      </g>
+
+      <!-- Mid Counter-Rotating Orbit + Emerald Node -->
+      <g>
+        <circle cx="0" cy="0" r="56" fill="none" stroke="#818cf8" stroke-opacity="0.26" stroke-width="1.2" stroke-dasharray="26 12 6 12"/>
+        <circle cx="0" cy="-56" r="2.8" fill="#34d399" filter="url(#softGlow)"/>
+        <animateTransform attributeName="transform" type="rotate" from="360" to="0" dur="22s" repeatCount="indefinite"/>
+      </g>
+
+      <!-- Inner Ring -->
+      <circle cx="0" cy="0" r="30" fill="none" stroke="#34d399" stroke-opacity="0.32" stroke-width="1">
+        <animate attributeName="r" values="29;32;29" dur="4.6s" repeatCount="indefinite"/>
+        <animate attributeName="stroke-opacity" values="0.22;0.48;0.22" dur="4.6s" repeatCount="indefinite"/>
+      </circle>
+
+      <!-- Central Geometric Prism -->
+      <g filter="url(#softGlow)">
+        <polygon points="0,-16 14,0 0,16 -14,0" fill="none" stroke="url(#coreGrad)" stroke-width="1.8"/>
+        <polygon points="0,-7 6,0 0,7 -6,0" fill="url(#coreGrad)" opacity="0.9">
+          <animate attributeName="opacity" values="0.65;1;0.65" dur="3.4s" repeatCount="indefinite"/>
+        </polygon>
+      </g>
+    </g>
+
+    <!-- Live Status Pill -->
+    <g transform="translate(46, 30)">
+      <rect width="218" height="26" rx="13" fill="#0f172a" fill-opacity="0.82" stroke="#1e293b" stroke-width="1"/>
+      <circle cx="16" cy="13" r="3.2" fill="#34d399"/>
+      <circle cx="16" cy="13" r="3.2" fill="none" stroke="#34d399" stroke-width="1.2">
+        <animate attributeName="r" values="3.2;9.5" dur="2.2s" repeatCount="indefinite"/>
+        <animate attributeName="opacity" values="0.85;0" dur="2.2s" repeatCount="indefinite"/>
+      </circle>
+      <text x="29" y="16.5" fill="#a7f3d0" font-family="ui-monospace, 'Cascadia Code', Consolas, monospace" font-size="10.5" font-weight="600" letter-spacing="1.1">SOLVING EVERYDAY FRICTION</text>
+    </g>
+
+    <!-- Shimmering Wordmark -->
+    <text x="46" y="118" fill="url(#shimmerText)" font-family="'Segoe UI', system-ui, -apple-system, sans-serif" font-size="48" font-weight="800" letter-spacing="-1.2">NakunaruZeno</text>
+
+    <!-- Personal Statement -->
+    <text x="46" y="152" fill="#e2e8f0" font-family="'Segoe UI', system-ui, -apple-system, sans-serif" font-size="16.5" font-weight="400">Building small, quiet tools for simple everyday problems.</text>
+    <text x="46" y="177" fill="#64748b" font-family="ui-monospace, 'Cascadia Code', Consolas, monospace" font-size="12.5" font-weight="500">less noise  ·  less repetition  ·  smoother daily flow</text>
+
+    <!-- Minimal Principle Chips -->
+    <g font-family="ui-monospace, 'Cascadia Code', Consolas, monospace" font-size="10.5" font-weight="600" letter-spacing="0.6">
+      <rect x="46" y="198" width="102" height="24" rx="12" fill="#0f172a" fill-opacity="0.88" stroke="#1e293b"/>
+      <circle cx="60" cy="210" r="2.5" fill="#38bdf8"/>
+      <text x="70" y="213.5" fill="#cbd5e1">MINIMALIST</text>
+
+      <rect x="158" y="198" width="108" height="24" rx="12" fill="#0f172a" fill-opacity="0.88" stroke="#1e293b"/>
+      <circle cx="172" cy="210" r="2.5" fill="#34d399"/>
+      <text x="182" y="213.5" fill="#cbd5e1">LOCAL-FIRST</text>
+
+      <rect x="276" y="198" width="110" height="24" rx="12" fill="#0f172a" fill-opacity="0.88" stroke="#1e293b"/>
+      <circle cx="290" cy="210" r="2.5" fill="#818cf8"/>
+      <text x="300" y="213.5" fill="#cbd5e1">OPEN SOURCE</text>
+    </g>
+  </g>
+
+  <!-- Hairline Perimeter + Dual Animated Border Beams -->
+  <rect x="1" y="1" width="878" height="248" rx="17" fill="none" stroke="#1e293b" stroke-width="1.2"/>
+  <rect class="beam-cyan" x="1" y="1" width="878" height="248" rx="17" pathLength="1000" fill="none" stroke="#38bdf8" stroke-width="1.6" stroke-linecap="round" filter="url(#softGlow)"/>
+  <rect class="beam-emerald" x="1" y="1" width="878" height="248" rx="17" pathLength="1000" fill="none" stroke="#34d399" stroke-width="1.6" stroke-linecap="round" filter="url(#softGlow)"/>
+</svg>
