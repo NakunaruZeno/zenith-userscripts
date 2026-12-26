@@ -1,9 +1,9 @@
 // ==UserScript==
 // @name         YouTube Zenith Player
 // @namespace    http://tampermonkey.net/
-// @version      2.1
+// @version      2.2
 // @license      MIT
-// @description  Advanced YouTube player suite (Skip OP/ED, Smart Screenshot + Copy to Clipboard, Speed Memory, Wheel Volume, OSD, Live Chat Auto Heart) + Smart Auto Scroll (pause on comments, Loop single clip) & Hide Bottom UI for YouTube Shorts & Facebook Reels. Native YouTube player UI.
+// @description  Advanced YouTube player suite (Skip OP/ED, Smart Screenshot + Copy to Clipboard, Speed Memory, Wheel Volume, OSD, Live Chat Auto Heart) + Smart Auto Scroll (pause on comments, Resume on Scroll Back, Loop single clip) & Hide Bottom UI for YouTube Shorts & Facebook Reels. Native YouTube player UI.
 // @author       NakunaruZeno
 // @match        *://*.youtube.com/*
 // @match        *://*.facebook.com/*
@@ -24,12 +24,17 @@
     const SCROLL_COOLDOWN = 1500;     // Cooldown between consecutive auto-scrolls (ms)
     const URL_CHANGE_LOCK = 1500;     // Auto-scroll lock right after switching videos (ms)
     const SPEED_PRESETS = [1, 1.25, 1.5, 1.75, 2];
+    const SHORT_RESUME_MAX_ENTRIES = 60;
+    const SHORT_RESUME_TTL_MS = 30 * 60 * 1000;
+    const SHORT_RESUME_MIN_TIME = 1.2;
+    const SHORT_RESUME_END_MARGIN = 1.2;
 
     const STORAGE_KEY = 'zeno_youtube_qol_config_v2';
 
     const defaultConfig = {
         autoScroll: true,
         hideBottomUI: true,
+        rememberShortPos: true,       // Resume Short/Reel at saved second when scrolling back
         opEdSkipSec: 90,              // OP / ED skip duration (5 - 300s)
         manualLockSec: 2.2,           // Lock duration after manual scroll (0.5 - 10s)
         pauseOnComments: true,        // Pause auto-scroll while comments panel is open
@@ -71,6 +76,7 @@
             for (const key of [
                 'autoScroll',
                 'hideBottomUI',
+                'rememberShortPos',
                 'pauseOnComments',
                 'wheelVolume',
                 'commaFrameWhenPaused',
@@ -111,6 +117,10 @@
     let lastAppliedSpeedKey = '';
     const videoProgressMap = new WeakMap();
     const videoSeekTimeMap = new WeakMap();
+    const shortResumeMap = new Map();
+    let pendingShortRestore = null;
+    let shortRestorePollTimer = null;
+    let isInternalResumeSeek = false;
 
     // ==================== PURE DOM SVG ICONS (TRUSTEDHTML SAFE) ====================
     const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -202,6 +212,11 @@
         ],
         heart: [
             ['path', { d: 'M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z' }]
+        ],
+        history: [
+            ['path', { d: 'M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8' }],
+            ['path', { d: 'M3 3v5h5' }],
+            ['path', { d: 'M12 7v5l3 2' }]
         ]
     };
 
@@ -2115,6 +2130,12 @@
 
     function toggleBooleanConfig(key, label, iconName) {
         config[key] = !config[key];
+        if (key === 'rememberShortPos' && !config.rememberShortPos) {
+            pendingShortRestore = null;
+            clearInterval(shortRestorePollTimer);
+            shortRestorePollTimer = null;
+            shortResumeMap.clear();
+        }
         saveConfig();
         syncSettingsPanelUI();
         applyUIState();
@@ -2209,8 +2230,10 @@
         const toggleStates = {
             'zeno-row-scroll': config.autoScroll,
             'zeno-row-hide': config.hideBottomUI,
+            'zeno-row-resume': config.rememberShortPos,
             'zeno-opt-scroll': config.autoScroll,
             'zeno-opt-hide': config.hideBottomUI,
+            'zeno-opt-resume': config.rememberShortPos,
             'zeno-opt-comments': config.pauseOnComments,
             'zeno-opt-wheel': config.wheelVolume,
             'zeno-opt-osd': config.showOSD,
@@ -2634,6 +2657,17 @@
                 onClick: toggleHideBottomUI
             })
         );
+
+        shortToggles.appendChild(
+            buildToggleRow({
+                id: 'zeno-row-resume',
+                icon: 'history',
+                title: 'Resume on Scroll Back',
+                subtitle: 'Keep timestamp if scrolled away',
+                checked: config.rememberShortPos,
+                onClick: () => toggleBooleanConfig('rememberShortPos', 'Resume on Scroll Back', 'history')
+            })
+        );
         paneQuick.appendChild(shortToggles);
 
         // Quick Body: Speed + OP/ED + Lock
@@ -2832,6 +2866,17 @@
             })
         );
 
+        optSection.appendChild(
+            buildToggleRow({
+                id: 'zeno-opt-resume',
+                icon: 'history',
+                title: 'Resume Short on Scroll Back',
+                subtitle: 'Restore timestamp if accidentally scrolled',
+                checked: config.rememberShortPos,
+                onClick: () => toggleBooleanConfig('rememberShortPos', 'Resume on Scroll Back', 'history')
+            })
+        );
+
         paneOptions.appendChild(optSection);
 
         // Extra Shorts controls when opened on Watch page
@@ -2977,8 +3022,220 @@
         );
     }
 
+    // ==================== SHORTS / REELS RESUME POSITION MEMORY ====================
+    function getShortClipKey(urlStr = location.href) {
+        try {
+            const u = new URL(urlStr, location.origin);
+            const host = u.hostname.toLowerCase();
+            if (host.includes('youtube.com')) {
+                const m = u.pathname.match(/\/shorts\/([A-Za-z0-9_-]{6,})/);
+                return m ? `yt:${m[1]}` : null;
+            }
+            if (host.includes('facebook.com')) {
+                const m = u.pathname.match(/\/reels?\/([^/?#]+)/);
+                return m ? `fb:${m[1]}` : null;
+            }
+        } catch { }
+        return null;
+    }
+
+    function formatShortClock(secFloat) {
+        const total = Math.max(0, Math.floor(secFloat || 0));
+        const m = Math.floor(total / 60);
+        const s = total % 60;
+        return `${m}:${String(s).padStart(2, '0')}`;
+    }
+
+    function clearShortPosition(key) {
+        if (key) shortResumeMap.delete(key);
+    }
+
+    function saveShortPosition(video, explicitKey = null) {
+        if (!config.rememberShortPos) return;
+        const key = explicitKey || getShortClipKey();
+        if (!key || !video) return;
+
+        // Avoid overwriting saved timestamp with ~0s while a scroll-back restore is still in flight
+        if (pendingShortRestore && pendingShortRestore.key === key) {
+            if (Math.abs(video.currentTime - pendingShortRestore.targetTime) > 1.5) return;
+        }
+
+        const dur = video.duration;
+        const cur = video.currentTime;
+        if (!dur || !isFinite(dur) || dur < 3 || !isFinite(cur)) return;
+
+        // Clear when clip is near its end so rewatching later starts cleanly at 0:00
+        if (dur - cur <= SHORT_RESUME_END_MARGIN) {
+            shortResumeMap.delete(key);
+            return;
+        }
+
+        if (cur < SHORT_RESUME_MIN_TIME) {
+            const lastSeek = videoSeekTimeMap.get(video) || 0;
+            if (!isInternalResumeSeek && Date.now() - lastSeek < 1200) {
+                shortResumeMap.delete(key);
+            }
+            return;
+        }
+
+        shortResumeMap.delete(key);
+        shortResumeMap.set(key, {
+            time: cur,
+            duration: dur,
+            updatedAt: Date.now()
+        });
+
+        while (shortResumeMap.size > SHORT_RESUME_MAX_ENTRIES) {
+            const oldestKey = shortResumeMap.keys().next().value;
+            shortResumeMap.delete(oldestKey);
+        }
+    }
+
+    function snapshotCurrentShortPosition() {
+        if (!config.rememberShortPos || !getShortPlatform()) return;
+        const key = getShortClipKey(lastUrl) || getShortClipKey();
+        if (!key || key !== getShortClipKey()) return;
+        const video = getActiveVideo();
+        if (video && isVideoCenteredInViewport(video)) {
+            saveShortPosition(video, key);
+        }
+    }
+
+    function stopShortRestorePolling() {
+        clearInterval(shortRestorePollTimer);
+        shortRestorePollTimer = null;
+    }
+
+    function attemptPendingShortRestore(video) {
+        if (!pendingShortRestore) {
+            stopShortRestorePolling();
+            return false;
+        }
+        if (!config.rememberShortPos) {
+            pendingShortRestore = null;
+            stopShortRestorePolling();
+            return false;
+        }
+
+        const currentKey = getShortClipKey();
+        if (!currentKey || currentKey !== pendingShortRestore.key) {
+            pendingShortRestore = null;
+            stopShortRestorePolling();
+            return false;
+        }
+
+        const now = Date.now();
+        if (
+            (pendingShortRestore.appliedAt === 0 && now - pendingShortRestore.createdAt > 4000) ||
+            (pendingShortRestore.appliedAt > 0 && now - pendingShortRestore.appliedAt > 1200)
+        ) {
+            pendingShortRestore = null;
+            stopShortRestorePolling();
+            return false;
+        }
+
+        const targetVideo = video || getActiveVideo();
+        if (!targetVideo || !isVideoCenteredInViewport(targetVideo)) return false;
+        if (targetVideo.readyState < 1 || !isFinite(targetVideo.duration) || targetVideo.duration < 3) return false;
+
+        // Verify the player buffer actually belongs to this clip (duration matches saved clip)
+        if (Math.abs(targetVideo.duration - pendingShortRestore.expectedDuration) > 1.2) {
+            return false;
+        }
+
+        const target = Math.min(pendingShortRestore.targetTime, Math.max(0, targetVideo.duration - 1));
+        const cur = targetVideo.currentTime;
+
+        if (Math.abs(cur - target) <= 1.2) {
+            if (pendingShortRestore.appliedAt === 0) {
+                pendingShortRestore = null;
+                stopShortRestorePolling();
+            }
+            return true;
+        }
+
+        // Wait for outgoing clip buffer to swap/reset to ~0s before issuing the initial restore seek
+        if (pendingShortRestore.appliedAt === 0 && cur >= 1.5) {
+            return false;
+        }
+
+        if (pendingShortRestore.attempts >= 5) {
+            pendingShortRestore = null;
+            stopShortRestorePolling();
+            return false;
+        }
+
+        pendingShortRestore.attempts += 1;
+        if (!pendingShortRestore.appliedAt) {
+            pendingShortRestore.appliedAt = now;
+        }
+
+        isInternalResumeSeek = true;
+        try {
+            videoSeekTimeMap.set(targetVideo, now);
+            videoProgressMap.set(targetVideo, target);
+            targetVideo.currentTime = target;
+        } catch { }
+        setTimeout(() => { isInternalResumeSeek = false; }, 150);
+
+        if (!pendingShortRestore.notified) {
+            pendingShortRestore.notified = true;
+            showOSD(`Resumed ${formatShortClock(target)}`, 'history', {
+                accentColor: '#60a5fa',
+                duration: 1100
+            });
+        }
+        return true;
+    }
+
+    function queueShortRestore(key) {
+        pendingShortRestore = null;
+        stopShortRestorePolling();
+        if (!config.rememberShortPos || !key) return;
+
+        const saved = shortResumeMap.get(key);
+        if (!saved) return;
+
+        if (Date.now() - saved.updatedAt > SHORT_RESUME_TTL_MS) {
+            shortResumeMap.delete(key);
+            return;
+        }
+
+        if (
+            !isFinite(saved.time) ||
+            !isFinite(saved.duration) ||
+            saved.time < SHORT_RESUME_MIN_TIME ||
+            saved.duration - saved.time <= SHORT_RESUME_END_MARGIN
+        ) {
+            shortResumeMap.delete(key);
+            return;
+        }
+
+        pendingShortRestore = {
+            key,
+            targetTime: saved.time,
+            expectedDuration: saved.duration,
+            createdAt: Date.now(),
+            appliedAt: 0,
+            attempts: 0,
+            notified: false
+        };
+
+        attemptPendingShortRestore(getActiveVideo());
+        let ticks = 0;
+        shortRestorePollTimer = setInterval(() => {
+            ticks += 1;
+            if (!pendingShortRestore || ticks > 28) {
+                stopShortRestorePolling();
+                return;
+            }
+            attemptPendingShortRestore(getActiveVideo());
+        }, 120);
+    }
+
     // ==================== ANTI DOUBLE-SCROLL & WHEEL VOLUME ====================
     function markManualNavigation() {
+        snapshotCurrentShortPosition();
         lastManualActionTime = Date.now();
     }
 
@@ -3333,15 +3590,41 @@
 
         video.addEventListener('loadedmetadata', () => {
             applyRememberedSpeedIfNeeded();
+            if (getShortPlatform()) attemptPendingShortRestore(video);
+        });
+
+        video.addEventListener('canplay', () => {
+            if (getShortPlatform()) attemptPendingShortRestore(video);
         });
 
         video.addEventListener('play', () => {
             applyRememberedSpeedIfNeeded();
+            if (getShortPlatform()) attemptPendingShortRestore(video);
+        });
+
+        video.addEventListener('playing', () => {
+            if (getShortPlatform()) attemptPendingShortRestore(video);
+        });
+
+        video.addEventListener('pause', () => {
+            if (getShortPlatform() && isVideoCenteredInViewport(video) && location.href === lastUrl) {
+                saveShortPosition(video);
+            }
         });
 
         // Track manual seek operations so scrubbing backwards doesn't trigger auto-scroll
         video.addEventListener('seeking', () => {
             videoSeekTimeMap.set(video, Date.now());
+            if (isInternalResumeSeek) return;
+            // Cancel pending auto-restore only if user intentionally scrubbed elsewhere (not player reset-to-0)
+            if (pendingShortRestore && isVideoCenteredInViewport(video)) {
+                const cur = video.currentTime;
+                const nearTarget = Math.abs(cur - pendingShortRestore.targetTime) <= 1.5;
+                if (cur > 1.0 && !nearTarget) {
+                    pendingShortRestore = null;
+                    stopShortRestorePolling();
+                }
+            }
         });
 
         // Monitor Shorts / Reels auto-scroll without turning off native video.loop
@@ -3351,9 +3634,17 @@
             if (!platform) return;
             if (!isVideoCenteredInViewport(video)) return;
 
+            if (pendingShortRestore) {
+                attemptPendingShortRestore(video);
+            }
+
             const dur = video.duration;
             const cur = video.currentTime;
             if (!dur || isNaN(dur) || dur < 1) return;
+
+            if (location.href === lastUrl) {
+                saveShortPosition(video);
+            }
 
             // Keep native loop ON at all times on Shorts / Reels to prevent 100% stall / broken Play button overlay
             if (!video.loop) video.loop = true;
@@ -3373,6 +3664,7 @@
 
             if (isAtEnd || isLoopedBack) {
                 videoProgressMap.set(video, 0);
+                clearShortPosition(getShortClipKey());
                 if (platform === 'yt') triggerNextYouTubeShort();
                 else if (platform === 'fb') triggerNextFacebookReel(video);
             }
@@ -3383,6 +3675,7 @@
             if (!platform || !isVideoCenteredInViewport(video)) return;
 
             videoProgressMap.set(video, 0);
+            clearShortPosition(getShortClipKey());
             if (!video.loop) video.loop = true;
 
             if (config.autoScroll && !isAutoScrollBlocked()) {
@@ -3406,6 +3699,8 @@
 
     function handleUrlChangeIfNeeded() {
         if (location.href !== lastUrl) {
+            const prevUrl = lastUrl;
+            const nextKey = getShortClipKey(location.href);
             lastUrl = location.href;
             lastUrlChangeTime = Date.now();
             loopCurrentShort = false;
@@ -3415,6 +3710,12 @@
             }
             autoHeartCount = 0;
             if (isSettingsOpen) setSettingsOpen(false);
+            if (nextKey && nextKey !== getShortClipKey(prevUrl)) {
+                queueShortRestore(nextKey);
+            } else {
+                pendingShortRestore = null;
+                stopShortRestorePolling();
+            }
             applyUIState();
             applyRememberedSpeedIfNeeded();
         }
@@ -3448,6 +3749,8 @@
     const observer = new MutationObserver(scheduleScan);
     observer.observe(document.documentElement, { childList: true, subtree: true });
 
+    window.addEventListener('yt-navigate-start', snapshotCurrentShortPosition);
+    window.addEventListener('popstate', snapshotCurrentShortPosition);
     window.addEventListener('yt-navigate-finish', scanAll);
 
     setInterval(() => {
